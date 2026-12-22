@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useI18n } from "../i18n";
 import { formatMoney } from "../format";
@@ -44,7 +44,8 @@ export function ItemTile(props: {
       data-testid={props["data-testid"] ?? `item-${props.code ?? props.name}`}
       onClick={() => props.onAdd()}
     >
-      <span class="hy-item-tile__name">
+      <span class="hy-item-tile__top">
+        <span class="hy-item-tile__code hy-num">{props.code}</span>
         <Show when={props.veg}>
           {(v) => (
             <span class={`hy-veg hy-veg--${v()}`} role="img" aria-label={t(`ui.veg.${v()}`)}>
@@ -52,14 +53,9 @@ export function ItemTile(props: {
             </span>
           )}
         </Show>
-        {props.name}
       </span>
-      <span class="hy-item-tile__meta hy-num">
-        <Show when={props.code}>
-          <span class="hy-item-tile__code">{props.code}</span>
-        </Show>
-        {formatMoney(props.pricePaise)}
-      </span>
+      <span class="hy-item-tile__name">{props.name}</span>
+      <span class="hy-item-tile__meta hy-num">{formatMoney(props.pricePaise)}</span>
       <Show when={props.unavailable}>
         <span class="hy-item-tile__meta">{t("ui.item.unavailable")}</span>
       </Show>
@@ -178,16 +174,19 @@ export type OrderTotalRow = {
   removeLabel?: string;
 };
 
-/** One order line. Draft lines have a quantity stepper and a remove button; sent lines are read-only. */
+/** One order line. A draft has a quantity stepper and a remove button; a sent line has a menu; both sit on the line (UX-15). */
 export function OrderLine(props: {
   line: OrderLineData;
   /** Keyboard-selected line (counter): focus ring bar and a surface step. */
   selected?: boolean;
   onQtyChange?: (qty: number) => void;
   onRemove?: () => void;
+  /** Sent lines only: "Cancel item" in the line's menu. */
+  onCancel?: () => void;
 }): JSX.Element {
   const { t } = useI18n();
   const l = () => props.line;
+  const [menu, setMenu] = createSignal(false);
   return (
     <li
       class={`hy-order-line hy-order-line--${l().state}${props.selected ? " hy-order-line--selected" : ""}`}
@@ -210,6 +209,19 @@ export function OrderLine(props: {
           <span class="hy-order-line__mods">{l().note}</span>
         </Show>
         <Show when={l().state === "sent" && l().sent}>{(s) => <SentIndicator level={s()} />}</Show>
+        <Show when={menu() && l().state === "sent" && props.onCancel}>
+          <button
+            type="button"
+            class="hy-order-line__action hy-order-line__action--cancel"
+            data-testid={`cancel-line-${l().id}`}
+            onClick={() => {
+              setMenu(false);
+              props.onCancel?.();
+            }}
+          >
+            {t("ui.order.cancel_item")}
+          </button>
+        </Show>
       </div>
       <Show
         when={l().state === "draft" && props.onQtyChange}
@@ -228,6 +240,29 @@ export function OrderLine(props: {
         />
       </Show>
       <span class="hy-num hy-order-line__total">{formatMoney(l().totalPaise)}</span>
+      <Show when={l().state === "draft" && props.onRemove}>
+        <button
+          type="button"
+          class="hy-order-line__action"
+          aria-label={t("ui.order.remove_line", { name: l().name })}
+          data-testid={`order-line-${l().id}-remove`}
+          onClick={() => props.onRemove?.()}
+        >
+          ×
+        </button>
+      </Show>
+      <Show when={l().state === "sent" && props.onCancel}>
+        <button
+          type="button"
+          class="hy-order-line__action"
+          aria-label={t("ui.order.line_menu", { name: l().name })}
+          aria-expanded={menu() ? "true" : "false"}
+          data-testid={`order-line-${l().id}-menu`}
+          onClick={() => setMenu(!menu())}
+        >
+          <Icon name="more" />
+        </button>
+      </Show>
     </li>
   );
 }
@@ -248,6 +283,8 @@ export function OrderPanel(props: {
   empty?: JSX.Element;
   onQtyChange?: (id: string, qty: number) => void;
   onRemove?: (id: string) => void;
+  /** Opens "Cancel item" for a sent line. */
+  onCancel?: (id: string) => void;
   /** Slot for the primary actions (Send, Pay). */
   actions?: JSX.Element;
 }): JSX.Element {
@@ -269,6 +306,7 @@ export function OrderPanel(props: {
                   selected={props.selectedId === line.id}
                   onQtyChange={props.onQtyChange ? (q) => props.onQtyChange?.(line.id, q) : undefined}
                   onRemove={props.onRemove ? () => props.onRemove?.(line.id) : undefined}
+                  onCancel={props.onCancel ? () => props.onCancel?.(line.id) : undefined}
                 />
               )}
             </For>
@@ -324,14 +362,19 @@ export function ReasonChips(props: {
   const options = (): SegmentOption[] =>
     props.reasons.map((r) => ({ id: r.id, label: r.label, "data-testid": `reason-${r.id}` }));
   return (
-    <SegmentedControl
-      label={props.label}
-      options={options()}
-      selected={props.selected}
-      onSelect={props.onSelect}
-      wrap
-      data-testid="reason-chips"
-    />
+    <div class="hy-reasons">
+      <span class="hy-reasons__label" aria-hidden="true">
+        {props.label}
+      </span>
+      <SegmentedControl
+        label={props.label}
+        options={options()}
+        selected={props.selected}
+        onSelect={props.onSelect}
+        wrap
+        data-testid="reason-chips"
+      />
+    </div>
   );
 }
 

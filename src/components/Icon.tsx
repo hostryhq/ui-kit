@@ -17,7 +17,9 @@ export type IconName =
   | "plus"
   | "minus"
   | "clock"
-  | "check";
+  | "check"
+  | "arrow-left"
+  | "more";
 
 /** Inline stroke paths on a 24 px grid. Icons are decorative: the label text always carries the meaning. */
 const PATHS: Record<IconName, string[]> = {
@@ -38,6 +40,8 @@ const PATHS: Record<IconName, string[]> = {
   minus: ["M5 12h14"],
   clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"],
   check: ["M5 12l5 5 9-10"],
+  "arrow-left": ["M20 12H5", "M11 6l-6 6 6 6"],
+  more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
 };
 
 export function Icon(props: { name: IconName; class?: string }): JSX.Element {

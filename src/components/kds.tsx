@@ -122,6 +122,8 @@ export function KdsTicket(props: {
   id: string;
   /** Already-translated heading ("T4 / Dine-in #112"). */
   title: string;
+  /** Already-translated second line: order type, bill label, waiter (UX-17). */
+  subtitle?: string;
   minutes: number;
   thresholds?: KdsThresholds;
   /** Already-translated bump label. */
@@ -134,7 +136,12 @@ export function KdsTicket(props: {
   return (
     <article class={`hy-kds-ticket hy-kds-ticket--${age()}`} data-age={age()} data-testid={`kds-ticket-${props.id}`}>
       <header class="hy-kds-ticket__header">
-        <h3 class="hy-kds-ticket__title">{props.title}</h3>
+        <div class="hy-kds-ticket__heading">
+          <h3 class="hy-kds-ticket__title">{props.title}</h3>
+          <Show when={props.subtitle}>
+            <p class="hy-kds-ticket__sub">{props.subtitle}</p>
+          </Show>
+        </div>
         <KdsAgeBadge minutes={props.minutes} thresholds={props.thresholds} />
       </header>
       <ul class="hy-kds-ticket__items">{props.children}</ul>

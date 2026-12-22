@@ -22,9 +22,25 @@ function DialogBody(props: DialogProps): JSX.Element {
   let el!: HTMLDivElement;
   const focusables = () => Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
 
-  // Move focus in on open (an element marked data-autofocus wins), give it back on close.
+  /**
+   * Where focus starts (UX-20): a marked element, else the first field, else the primary action, else (no usable primary, or a
+   * `danger` action in the dialog) the least destructive button. Never the close button.
+   */
+  const initialFocus = (): HTMLElement => {
+    const own = focusables().filter((x) => !x.hasAttribute("data-dialog-close"));
+    return (
+      el.querySelector<HTMLElement>("[data-autofocus]") ??
+      own.find((x) => x.matches("input, select, textarea")) ??
+      own.find((x) => x.matches(".hy-btn--primary")) ??
+      own.find((x) => x.matches(".hy-btn:not(.hy-btn--danger)") && !x.closest(".hy-stepper")) ??
+      own[0] ??
+      el
+    );
+  };
+
+  // Move focus in on open, give it back on close.
   onSettled(() => {
-    (el.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0] ?? el).focus();
+    initialFocus().focus();
     return () => previous?.focus?.();
   });
 
@@ -62,7 +78,7 @@ function DialogBody(props: DialogProps): JSX.Element {
       >
         <div class="hy-dialog__header">
           <h2>{props.title}</h2>
-          <Button aria-label={t("ui.dialog.close")} data-testid="dialog-close" onClick={() => props.onClose()}>
+          <Button aria-label={t("ui.dialog.close")} data-testid="dialog-close" data-dialog-close="" onClick={() => props.onClose()}>
             ×
           </Button>
         </div>

@@ -11,6 +11,8 @@ export const MAIN_ID = "hy-main";
 export function AppShell(props: {
   header?: JSX.Element;
   banners?: JSX.Element;
+  /** Mode navigation: a left rail from 600 px, a fixed bottom bar below; the page reserves its room (UX-18). */
+  nav?: JSX.Element;
   children?: JSX.Element;
 }): JSX.Element {
   const { t } = useI18n();
@@ -26,6 +28,7 @@ export function AppShell(props: {
       <main id={MAIN_ID} class="hy-shell__main" tabindex="-1" data-testid="main">
         {props.children}
       </main>
+      <div class="hy-shell__nav">{props.nav}</div>
     </div>
   );
 }

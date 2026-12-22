@@ -124,6 +124,34 @@ export function Stepper(props: {
   );
 }
 
+/** On/off switch with its meaning written beside it, never a bare box (UX-23). */
+export function Toggle(props: {
+  /** Already-translated word for the "on" state ("Sold out"). */
+  label: string;
+  /** Extra accessible context ("Masala Dosa"). */
+  subject?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  "data-testid"?: string;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      role="switch"
+      class="hy-toggle"
+      aria-checked={props.checked ? "true" : "false"}
+      aria-label={props.subject ? `${props.label}: ${props.subject}` : undefined}
+      disabled={props.disabled}
+      data-testid={props["data-testid"]}
+      onClick={() => props.onChange(!props.checked)}
+    >
+      <span class="hy-toggle__track" aria-hidden="true" />
+      {props.label}
+    </button>
+  );
+}
+
 /** Checkbox row with a 44 px target. */
 export function CheckRow(props: {
   label: string;

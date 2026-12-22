@@ -182,6 +182,17 @@ export function PinPad(props: {
   );
 }
 
+/** First letters of the first two words of a name ("Asha Devi" -> "AD"). */
+export function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => Array.from(w)[0] ?? "")
+    .join("")
+    .toLocaleUpperCase("en");
+}
+
 /** Staff tile for choosing who is signing in or approving. */
 export function UserTile(props: {
   name: string;
@@ -199,6 +210,9 @@ export function UserTile(props: {
       data-testid={props["data-testid"] ?? `user-${props.name}`}
       onClick={() => props.onSelect()}
     >
+      <span class="hy-user-tile__initials" aria-hidden="true">
+        {initials(props.name)}
+      </span>
       <span class="hy-user-tile__name">{props.name}</span>
       <Show when={props.role}>
         <span class="hy-user-tile__role">{props.role}</span>
@@ -227,6 +241,10 @@ export function AmountField(props: {
   onChange: (paise: number) => void;
   onSubmit?: () => void;
   resetKey?: string;
+  /** Highest amount allowed. Typing above it is clamped to it and `maxMessage` is shown (UX-28). */
+  maxPaise?: number;
+  /** Already-translated ("UPI cannot be more than the amount due"). */
+  maxMessage?: string;
   /** Take hardware digits anywhere on the screen or dialog, without a click first. */
   captureKeys?: boolean;
   "data-testid"?: string;
@@ -238,9 +256,16 @@ export function AmountField(props: {
     const d = draft();
     return d && d.key === props.resetKey && textToPaise(d.text) === props.valuePaise ? d.text : undefined;
   };
+  // The `resetKey` under which the last key press was clamped: another tender or amount forgets it.
+  const [clamped, setClamped] = createSignal<{ key: string | undefined } | undefined>(undefined);
+  const overMax = () => clamped() !== undefined && clamped()?.key === props.resetKey && props.valuePaise === props.maxPaise;
   const apply = (text: string) => {
-    setDraft({ key: props.resetKey, text });
-    props.onChange(textToPaise(text));
+    const paise = textToPaise(text);
+    const over = props.maxPaise !== undefined && paise > props.maxPaise;
+    setClamped(over ? { key: props.resetKey } : undefined);
+    // A clamped value shows as selected, so the next digit starts again.
+    setDraft(over ? undefined : { key: props.resetKey, text });
+    props.onChange(over ? (props.maxPaise as number) : paise);
   };
   const digit = (d: string) => {
     const base = typed() ?? "";
@@ -286,6 +311,11 @@ export function AmountField(props: {
       >
         {formatMoney(props.valuePaise)}
       </output>
+      <Show when={overMax()}>
+        <p class="hy-field__error" role="alert" data-testid={`${id()}-max`}>
+          {props.maxMessage}
+        </p>
+      </Show>
       <Numpad
         onDigit={digit}
         onDelete={remove}

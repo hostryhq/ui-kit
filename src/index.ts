@@ -46,7 +46,7 @@ export {
   parseRupeesToPaise,
   utcToIstInput,
 } from "./format";
-export { SegmentedControl, Stepper, CheckRow, type SegmentOption } from "./components/controls";
+export { SegmentedControl, Stepper, CheckRow, Toggle, type SegmentOption } from "./components/controls";
 export {
   TableTile,
   FloorGrid,
@@ -63,7 +63,7 @@ export {
   type ModeItem,
   type PrintJobStatus,
 } from "./components/floor";
-export { Numpad, PinPad, UserTile, AmountField, ApprovalDialog, type Approver } from "./components/pin";
+export { Numpad, PinPad, UserTile, initials, AmountField, ApprovalDialog, type Approver } from "./components/pin";
 export {
   CategoryTabs,
   ItemTile,

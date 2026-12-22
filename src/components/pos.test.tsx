@@ -5,6 +5,8 @@ import { createSignal, flush } from "solid-js";
 import { SegmentedControl } from "./controls";
 import { FloorGrid, SyncStatus, TableTile } from "./floor";
 import { AmountField, ApprovalDialog, PinPad } from "./pin";
+import { Button } from "./Button";
+import { Dialog } from "./Dialog";
 import { LineSelectList, ModifierGroup, OrderLine, OrderPanel } from "./order";
 import { AmountBreakdown } from "./payment";
 import { KdsTicket, KdsItemRow, kdsAge } from "./kds";
@@ -557,5 +559,60 @@ describe("admin display", () => {
     unmount();
     render(() => <RuleGrid {...props} readOnly />);
     expect(screen.queryByTestId("rule-food-in")).toBeNull();
+  });
+});
+
+describe("dialog initial focus (UX-20)", () => {
+  const open = (children: () => import("@solidjs/web").JSX.Element) =>
+    render(() => (
+      <Dialog open title="T" onClose={() => undefined}>
+        {children()}
+      </Dialog>
+    ));
+  const focused = () => (document.activeElement as HTMLElement).dataset.testid;
+
+  it("goes to the first field, not the close button or an earlier button", () => {
+    open(() => (
+      <>
+        <Button data-testid="other">a</Button>
+        <input data-testid="field" />
+      </>
+    ));
+    flush();
+    expect(focused()).toBe("field");
+  });
+
+  it("goes to the primary action when there is no field", () => {
+    open(() => (
+      <>
+        <Button data-testid="second">a</Button>
+        <Button variant="primary" data-testid="go">b</Button>
+      </>
+    ));
+    flush();
+    expect(focused()).toBe("go");
+  });
+
+  it("goes to the safe button when the action is destructive", () => {
+    open(() => (
+      <>
+        <Button variant="danger" data-testid="delete">a</Button>
+        <Button data-testid="keep">b</Button>
+      </>
+    ));
+    flush();
+    expect(focused()).toBe("keep");
+  });
+});
+
+describe("blind count entry (UX-25)", () => {
+  it("moves to the next box on Enter and then to Submit, without submitting", () => {
+    const onSubmit = vi.fn();
+    render(() => <BlindCountForm denominations={[{ id: "a", label: "500", valuePaise: 50000 }, { id: "b", label: "200", valuePaise: 20000 }]} counts={{}} onChange={() => undefined} onSubmit={onSubmit} />);
+    fireEvent.keyDown(screen.getByTestId("blind-count-a"), { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByTestId("blind-count-b"));
+    fireEvent.keyDown(screen.getByTestId("blind-count-b"), { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByTestId("blind-count-submit"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

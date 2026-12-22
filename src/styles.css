@@ -308,6 +308,9 @@ body {
   color: var(--hy-color-text);
 }
 .hy-skip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hy-touch-target);
   position: absolute;
   left: var(--hy-space-2);
   top: -100px;
@@ -377,6 +380,69 @@ body {
   gap: var(--hy-space-3);
 }
 
+/* Mode navigation (UX-18): a 72 px rail on the left from 600 px, a 56 px bar at the bottom below; content never sits under it. */
+.hy-shell__nav {
+  position: fixed;
+  z-index: var(--hy-z-sticky);
+  inset-inline: 0;
+  bottom: 0;
+  background: var(--hy-color-surface);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: var(--hy-border-width) solid var(--hy-color-border-subtle);
+}
+.hy-shell__nav:not(:has(*)) {
+  display: none;
+}
+.hy-shell:has(> .hy-shell__nav > *) {
+  box-sizing: border-box;
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+}
+.hy-shell__nav .hy-modebar__item {
+  min-height: 56px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hy-shell:has(> .hy-shell__nav > *) .hy-toast-region {
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px) + var(--hy-space-4));
+}
+@media (min-width: 600px) {
+  .hy-shell__nav {
+    inset-inline: 0 auto;
+    top: 0;
+    width: 72px;
+    padding-bottom: 0;
+    border-top: 0;
+    border-inline-end: var(--hy-border-width) solid var(--hy-color-border-subtle);
+    overflow-y: auto;
+  }
+  .hy-shell__nav .hy-modebar {
+    flex-direction: column;
+  }
+  .hy-shell__nav .hy-modebar__item {
+    flex: none;
+    font-size: var(--hy-font-size-sm);
+  }
+  .hy-shell:has(> .hy-shell__nav > *) {
+    padding-bottom: 0;
+    padding-inline-start: 72px;
+  }
+  .hy-shell:has(> .hy-shell__nav > *) .hy-toast-region {
+    bottom: var(--hy-space-4);
+  }
+}
+
+/* Disclosure rows are touch targets (UX-34). */
+summary {
+  min-height: var(--hy-touch-target);
+  padding-block: var(--hy-space-3);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.hy-btn--danger-outline {
+  border: var(--hy-border-width-strong) solid var(--hy-color-danger);
+  color: var(--hy-color-danger);
+}
+
 /* DataTable */
 .hy-table-wrap {
   overflow-x: auto;
@@ -441,4 +507,10 @@ body {
 }
 .hy-tabs__panel {
   padding-top: var(--hy-space-4);
+}
+
+/* A tall sheet scrolls inside itself, never off the screen. */
+.hy-dialog {
+  max-height: 90vh;
+  overflow-y: auto;
 }
