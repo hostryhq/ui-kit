@@ -233,6 +233,12 @@ function textToPaise(text: string): number {
   return Number(whole || "0") * 100 + Number(frac.padEnd(2, "0") || "0");
 }
 
+/** Integer paise as typed rupee text (16900 -> "169", 16950 -> "169.50"). */
+function paiseToText(paise: number): string {
+  const rest = paise % 100;
+  return `${(paise - rest) / 100}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
+}
+
 /**
  * Amount entry on a keypad (cash tendered, opening float). Value is integer paise. The value shown on open (or set from
  * outside: a chip, another tender) is "all selected": the first digit or "." replaces it and Backspace clears it (UX-2).
@@ -267,8 +273,8 @@ export function AmountField(props: {
     const paise = textToPaise(text);
     const over = props.maxPaise !== undefined && paise > props.maxPaise;
     setClamped(over ? { key: props.resetKey } : undefined);
-    // A clamped value shows as selected, so the next digit starts again.
-    setDraft(over ? undefined : { key: props.resetKey, text });
+    // A clamped value stays as typed text: a further digit appends (and clamps again), it never replaces the amount (RC-10).
+    setDraft({ key: props.resetKey, text: over ? paiseToText(props.maxPaise as number) : text });
     props.onChange(over ? (props.maxPaise as number) : paise);
   };
   const digit = (d: string) => {

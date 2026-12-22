@@ -45,6 +45,16 @@ body {
   outline-offset: var(--hy-border-focus-ring-offset);
 }
 
+/* A focused amount or PIN block often fills a scrolling column: the ring is drawn inside, with room, so it is not cut off. */
+.hy-amount,
+.hy-pin {
+  padding: var(--hy-space-1);
+}
+.hy-amount:focus-visible,
+.hy-pin:focus-visible {
+  outline-offset: calc(-1 * var(--hy-border-focus-ring-width));
+}
+
 /* Controls: min-height, never fixed height, so taller script glyphs are not clipped. */
 .hy-btn,
 .hy-input {
@@ -400,6 +410,7 @@ body {
 .hy-shell__nav .hy-modebar__item {
   min-height: 56px;
   min-width: 0;
+  padding-inline: 2px;
   overflow-wrap: anywhere;
 }
 .hy-shell:has(> .hy-shell__nav > *) .hy-toast-region {

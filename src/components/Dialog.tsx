@@ -38,10 +38,18 @@ function DialogBody(props: DialogProps): JSX.Element {
     );
   };
 
-  // Move focus in on open, give it back on close.
+  // Move focus in on open, give it back on close. When a step inside the dialog removes the focused control, focus would drop
+  // to the page behind: put it back in the dialog (UX-20). The first focus never scrolls, so the title stays in view.
   onSettled(() => {
-    initialFocus().focus();
-    return () => previous?.focus?.();
+    initialFocus().focus({ preventScroll: true });
+    const watch = new MutationObserver(() => {
+      if (document.activeElement === document.body) initialFocus().focus({ preventScroll: true });
+    });
+    watch.observe(el, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      previous?.focus?.();
+    };
   });
 
   const onKeyDown = (e: KeyboardEvent) => {

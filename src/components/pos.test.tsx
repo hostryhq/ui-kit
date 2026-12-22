@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
 import { SegmentedControl } from "./controls";
 import { FloorGrid, SyncStatus, TableTile } from "./floor";
 import { AmountField, ApprovalDialog, PinPad } from "./pin";
@@ -236,6 +236,39 @@ describe("PIN entry", () => {
     for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(document.body, { key });
     flush();
     expect(onComplete).toHaveBeenCalledExactlyOnceWith("1234");
+  });
+
+  it("AmountField: a digit after a clamp keeps the maximum, it does not replace it (RC-10)", () => {
+    const [paise, setPaise] = createSignal(16900);
+    render(() => <AmountField label="UPI" valuePaise={paise()} onChange={setPaise} maxPaise={16900} maxMessage="Too much" captureKeys />);
+    for (const key of ["2", "0", "0", "5"]) {
+      fireEvent.keyDown(document.body, { key });
+      flush();
+    }
+    expect(paise()).toBe(16900);
+    expect(screen.getByTestId("amount-max").textContent).toBe("Too much");
+    fireEvent.keyDown(document.body, { key: "Backspace" });
+    flush();
+    expect(paise()).toBe(1600);
+  });
+
+  it("a dialog keeps focus when a step removes the focused button (UX-20)", async () => {
+    const [step, setStep] = createSignal(1);
+    render(() => (
+      <Dialog open title="Actions" onClose={() => {}}>
+        <Show when={step() === 1} fallback={<input type="checkbox" data-testid="pick" />}>
+          <button type="button" data-testid="next" onClick={() => setStep(2)}>
+            Next
+          </button>
+        </Show>
+      </Dialog>
+    ));
+    flush();
+    screen.getByTestId("next").focus();
+    fireEvent.click(screen.getByTestId("next"));
+    flush();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(screen.getByTestId("pick"));
   });
 
   it("AmountField: a held-down Enter submits nothing more (M1)", () => {

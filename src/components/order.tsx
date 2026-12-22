@@ -212,6 +212,8 @@ export function OrderLine(props: {
         <Show when={menu() && l().state === "sent" && props.onCancel}>
           <button
             type="button"
+            // The last line of a scrolling list would otherwise open its menu out of view (RC-9).
+            ref={(el: HTMLButtonElement) => queueMicrotask(() => el.scrollIntoView?.({ block: "nearest" }))}
             class="hy-order-line__action hy-order-line__action--cancel"
             data-testid={`cancel-line-${l().id}`}
             onClick={() => {

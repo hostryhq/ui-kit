@@ -312,6 +312,8 @@
 /* Order entry */
 .hy-item-grid {
   display: grid;
+  /* Rows keep their content height when the grid scrolls; without this they shrink and the name disappears (RC-1). */
+  grid-auto-rows: max-content;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--hy-space-2);
 }
@@ -418,11 +420,19 @@
 }
 .hy-order-line {
   display: flex;
+  /* In a narrow panel the controls move under the name instead of squeezing it (RC-3). */
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--hy-space-3);
+  gap: var(--hy-space-2);
   min-height: var(--hy-row-min-height);
   padding: var(--hy-space-2) 0;
   border-bottom: var(--hy-border-width) solid var(--hy-color-border-subtle);
+}
+.hy-order-line .hy-stepper {
+  gap: var(--hy-space-1);
+}
+.hy-order-line .hy-stepper__value {
+  min-width: var(--hy-space-6);
 }
 .hy-order-line--selected {
   background: var(--hy-color-surface);
@@ -478,13 +488,19 @@
 .hy-order-line--cancelled .hy-order-line__name {
   text-decoration: line-through;
 }
+.hy-order-line--draft .hy-order-line__main {
+  flex-basis: 100%;
+}
 .hy-order-line--draft {
   border-inline-start: var(--hy-border-width-strong) dashed var(--hy-color-border);
   padding-inline-start: var(--hy-space-2);
 }
+.hy-order-line__total {
+  margin-inline-start: auto;
+}
 .hy-order-line__main {
   display: flex;
-  flex: 1;
+  flex: 1 1 7rem;
   flex-direction: column;
   min-width: 0;
 }
@@ -541,6 +557,10 @@
   font-size: var(--hy-font-size-lg);
   font-weight: 700;
 }
+.hy-prebill .hy-row {
+  min-height: 0;
+  padding-block: var(--hy-space-1);
+}
 .hy-prebill__note {
   color: var(--hy-color-text-muted);
 }
@@ -548,6 +568,7 @@
 /* KDS (theme kds sets the colours; sizes come from tokens) */
 .hy-kds-board__grid {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--hy-space-4);
 }
@@ -573,6 +594,8 @@
 }
 .hy-kds-ticket__header {
   display: flex;
+  /* A long age label drops under the title instead of squeezing it to one letter a line. */
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--hy-space-2);
@@ -582,6 +605,7 @@
   font-size: var(--hy-font-size-xl);
 }
 .hy-kds-ticket__heading {
+  flex: 1 1 8rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
