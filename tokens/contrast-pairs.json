@@ -8,6 +8,7 @@
     { "fg": "textMuted", "bg": "surface", "kind": "text" },
     { "fg": "textMuted", "bg": "surfaceRaised", "kind": "text" },
     { "fg": "brand.onPrimary", "bg": "brand.primary", "kind": "text" },
+    { "fg": "textOnAccent", "bg": "brand.primary", "kind": "text", "note": "button.primary" },
     { "fg": "textOnAccent", "bg": "danger", "kind": "text" },
     { "fg": "brand.primary", "bg": "bg", "kind": "text" },
     { "fg": "brand.primary", "bg": "surface", "kind": "text" },

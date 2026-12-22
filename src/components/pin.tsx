@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useI18n } from "../i18n";
 import { formatMoney } from "../format";
@@ -11,7 +11,32 @@ const MAX_PIN = 6;
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
 /**
- * Digit keypad (64 px keys). Hardware digits, Backspace and Enter are accepted while focus is inside it.
+ * Listen for hardware keys anywhere on the screen or dialog that holds `root` (UX-10). Typing in a text field is left alone,
+ * a dialog opened above `root` owns the keyboard, and Enter on a button outside `root` stays that button's click.
+ * `handle` returns true when it used the key.
+ */
+function screenKeys(root: () => HTMLElement, handle: (e: KeyboardEvent) => boolean) {
+  onSettled(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const el = root();
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("input, textarea, select")) return;
+      // Dialogs are portalled to the body as they open, so the last one is on top.
+      const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1);
+      if (dialog && !dialog.contains(el)) return;
+      // A held-down Enter submits once.
+      if (e.key === "Enter" && e.repeat) return void e.preventDefault();
+      if (e.key === "Enter" && target && !el.contains(target) && target.closest("button, a, summary")) return;
+      if (handle(e)) e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+}
+
+/**
+ * Digit keypad (56 px keys; 64 px inside `PinPad`). Hardware digits, Backspace and Enter are accepted while focus is inside it.
  * Holds no value: it reports key presses and the parent decides what they mean.
  */
 export function Numpad(props: {
@@ -21,16 +46,19 @@ export function Numpad(props: {
   /** Optional key left of zero (for example "00" for cash entry). */
   extraKey?: { label: string; onPress: () => void };
   disabled?: boolean;
+  /** False when the parent listens for hardware keys itself. */
+  keyboard?: boolean;
   "data-testid"?: string;
 }): JSX.Element {
   const { t } = useI18n();
   const id = () => props["data-testid"] ?? "numpad";
   const onKeyDown = (e: KeyboardEvent) => {
-    if (props.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (props.keyboard === false || props.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^[0-9]$/.test(e.key)) props.onDigit(e.key);
     else if (e.key === "Backspace") props.onDelete();
-    else if (e.key === "Enter" && props.onSubmit) props.onSubmit();
-    else return;
+    else if (e.key === "Enter" && props.onSubmit) {
+      if (!e.repeat) props.onSubmit();
+    } else return;
     e.preventDefault();
   };
   const key = (label: string, testid: string, press: () => void, aria?: string) => (
@@ -105,8 +133,30 @@ export function PinPad(props: {
     setCount(digits.length);
   };
 
+  let root!: HTMLDivElement;
+  // Focus comes to the pad as soon as it appears (UX-10); `data-autofocus` makes a surrounding Dialog keep it there.
+  onSettled(() => root.focus());
+  screenKeys(
+    () => root,
+    (e) => {
+      if (props.disabled) return false;
+      if (/^[0-9]$/.test(e.key)) push(e.key);
+      else if (e.key === "Backspace") remove();
+      else if (e.key === "Enter") submit();
+      else {
+        // Esc clears the entry and is left to the dialog, which closes.
+        if (e.key === "Escape") {
+          digits = "";
+          setCount(0);
+        }
+        return false;
+      }
+      return true;
+    },
+  );
+
   return (
-    <div class="hy-pin" data-testid={id()}>
+    <div ref={root} class="hy-pin" tabindex="-1" data-autofocus data-testid={id()}>
       <div
         class="hy-pin__dots"
         role="status"
@@ -127,12 +177,24 @@ export function PinPad(props: {
         onDigit={push}
         onDelete={remove}
         onSubmit={submit}
+        keyboard={false}
         extraKey={{ label: t("ui.pin.ok"), onPress: submit }}
         disabled={props.disabled}
         data-testid={`${id()}-numpad`}
       />
     </div>
   );
+}
+
+/** First letters of the first two words of a name ("Asha Devi" -> "AD"). */
+export function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => Array.from(w)[0] ?? "")
+    .join("")
+    .toLocaleUpperCase("en");
 }
 
 /** Staff tile for choosing who is signing in or approving. */
@@ -152,6 +214,9 @@ export function UserTile(props: {
       data-testid={props["data-testid"] ?? `user-${props.name}`}
       onClick={() => props.onSelect()}
     >
+      <span class="hy-user-tile__initials" aria-hidden="true">
+        {initials(props.name)}
+      </span>
       <span class="hy-user-tile__name">{props.name}</span>
       <Show when={props.role}>
         <span class="hy-user-tile__role">{props.role}</span>
@@ -160,9 +225,24 @@ export function UserTile(props: {
   );
 }
 
+const MAX_RUPEE_DIGITS = 7;
+
+/** Typed rupee text ("", "250", "12.5") to integer paise, without floats. */
+function textToPaise(text: string): number {
+  const [whole = "", frac = ""] = text.split(".");
+  return Number(whole || "0") * 100 + Number(frac.padEnd(2, "0") || "0");
+}
+
+/** Integer paise as typed rupee text (16900 -> "169", 16950 -> "169.50"). */
+function paiseToText(paise: number): string {
+  const rest = paise % 100;
+  return `${(paise - rest) / 100}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
+}
+
 /**
- * Whole-rupee amount entry on a keypad (cash tendered, opening float). Value is integer paise;
- * "00" adds two zeros. Digits cap at 7 so the value stays far below the safe-integer limit.
+ * Amount entry on a keypad (cash tendered, opening float). Value is integer paise. The value shown on open (or set from
+ * outside: a chip, another tender) is "all selected": the first digit or "." replaces it and Backspace clears it (UX-2).
+ * Typed digits are rupees, "." starts paise. Change `resetKey` to select the whole value again.
  */
 export function AmountField(props: {
   /** Already-translated label. */
@@ -170,24 +250,88 @@ export function AmountField(props: {
   valuePaise: number;
   onChange: (paise: number) => void;
   onSubmit?: () => void;
+  resetKey?: string;
+  /** Highest amount allowed. Typing above it is clamped to it and `maxMessage` is shown (UX-28). */
+  maxPaise?: number;
+  /** Already-translated ("UPI cannot be more than the amount due"). */
+  maxMessage?: string;
+  /** Take hardware digits anywhere on the screen or dialog, without a click first. */
+  captureKeys?: boolean;
   "data-testid"?: string;
 }): JSX.Element {
   const id = () => props["data-testid"] ?? "amount";
-  const rupees = () => Math.trunc(props.valuePaise / 100);
-  const set = (next: number) => {
-    if (next <= 9_999_999) props.onChange(next * 100);
+  const [draft, setDraft] = createSignal<{ key: string | undefined; text: string } | undefined>(undefined);
+  /** What the person has typed, or undefined while the current value is untouched. */
+  const typed = () => {
+    const d = draft();
+    return d && d.key === props.resetKey && textToPaise(d.text) === props.valuePaise ? d.text : undefined;
   };
+  // The `resetKey` under which the last key press was clamped: another tender or amount forgets it.
+  const [clamped, setClamped] = createSignal<{ key: string | undefined } | undefined>(undefined);
+  const overMax = () => clamped() !== undefined && clamped()?.key === props.resetKey && props.valuePaise === props.maxPaise;
+  const apply = (text: string) => {
+    const paise = textToPaise(text);
+    const over = props.maxPaise !== undefined && paise > props.maxPaise;
+    setClamped(over ? { key: props.resetKey } : undefined);
+    // A clamped value stays as typed text: a further digit appends (and clamps again), it never replaces the amount (RC-10).
+    setDraft({ key: props.resetKey, text: over ? paiseToText(props.maxPaise as number) : text });
+    props.onChange(over ? (props.maxPaise as number) : paise);
+  };
+  const digit = (d: string) => {
+    const base = typed() ?? "";
+    const [whole = "", frac] = base.split(".");
+    if (frac !== undefined) {
+      if (frac.length < 2) apply(base + d);
+      return;
+    }
+    const next = whole === "0" ? d : whole + d;
+    if (next.length <= MAX_RUPEE_DIGITS) apply(next);
+  };
+  const dot = () => {
+    const base = typed() ?? "";
+    if (!base.includes(".")) apply(`${base}.`);
+  };
+  const remove = () => apply(typed()?.slice(0, -1) ?? "");
+
+  let root!: HTMLDivElement;
+  onSettled(() => {
+    if (props.captureKeys) root.focus();
+  });
+  screenKeys(
+    () => root,
+    (e) => {
+      if (!props.captureKeys) return false;
+      if (/^[0-9]$/.test(e.key)) digit(e.key);
+      else if (e.key === ".") dot();
+      else if (e.key === "Backspace") remove();
+      else if (e.key === "Enter" && props.onSubmit) props.onSubmit();
+      else return false;
+      return true;
+    },
+  );
+
   return (
-    <div class="hy-amount" data-testid={id()}>
+    <div ref={root} class="hy-amount" tabindex="-1" data-autofocus={props.captureKeys ? "" : undefined} data-testid={id()}>
       <span class="hy-amount__label">{props.label}</span>
-      <output class="hy-amount__value hy-num" aria-live="polite" data-testid={`${id()}-value`}>
+      <output
+        class={`hy-amount__value hy-num${typed() === undefined ? " hy-amount__value--selected" : ""}`}
+        aria-live="polite"
+        data-selected={typed() === undefined ? "true" : "false"}
+        data-testid={`${id()}-value`}
+      >
         {formatMoney(props.valuePaise)}
       </output>
+      <Show when={overMax()}>
+        <p class="hy-field__error" role="alert" data-testid={`${id()}-max`}>
+          {props.maxMessage}
+        </p>
+      </Show>
       <Numpad
-        onDigit={(d) => set(rupees() * 10 + Number(d))}
-        onDelete={() => set(Math.trunc(rupees() / 10))}
+        onDigit={digit}
+        onDelete={remove}
         onSubmit={props.onSubmit}
-        extraKey={{ label: "00", onPress: () => set(rupees() * 100) }}
+        keyboard={!props.captureKeys}
+        extraKey={{ label: ".", onPress: dot }}
         data-testid={`${id()}-numpad`}
       />
     </div>

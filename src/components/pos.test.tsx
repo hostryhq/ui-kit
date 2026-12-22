@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal, flush } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
 import { SegmentedControl } from "./controls";
 import { FloorGrid, SyncStatus, TableTile } from "./floor";
 import { AmountField, ApprovalDialog, PinPad } from "./pin";
+import { Button } from "./Button";
+import { Dialog } from "./Dialog";
 import { LineSelectList, ModifierGroup, OrderLine, OrderPanel } from "./order";
 import { AmountBreakdown } from "./payment";
 import { KdsTicket, KdsItemRow, kdsAge } from "./kds";
@@ -172,21 +174,109 @@ describe("PIN entry", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it("AmountField builds whole rupees as integer paise, with 00 and delete", () => {
-    const [paise, setPaise] = createSignal(0);
+  it("AmountField: the first key replaces the prefilled amount, then keys append; '.' starts paise", () => {
+    const [paise, setPaise] = createSignal(8400);
     render(() => <AmountField label="Cash" valuePaise={paise()} onChange={setPaise} />);
-    for (const d of ["2", "5"]) {
-      fireEvent.click(screen.getByTestId(`amount-numpad-${d}`));
+    const tap = (k: string) => {
+      fireEvent.click(screen.getByTestId(`amount-numpad-${k}`));
+      flush();
+    };
+    tap("5");
+    expect(paise()).toBe(500); // not 8400 followed by 5
+    tap("0");
+    tap("0");
+    expect(paise()).toBe(50000);
+    tap("extra");
+    tap("5");
+    expect(paise()).toBe(50050);
+    expect(screen.getByTestId("amount-value").textContent).toBe("₹500.50");
+    tap("delete");
+    expect(paise()).toBe(50000);
+  });
+
+  it("AmountField selects the whole value again when it is set from outside; Backspace then clears it", () => {
+    const [paise, setPaise] = createSignal(8400);
+    render(() => <AmountField label="Cash" valuePaise={paise()} onChange={setPaise} captureKeys />);
+    fireEvent.keyDown(document.body, { key: "9" });
+    flush();
+    expect(paise()).toBe(900);
+    setPaise(50000); // a quick-amount chip sets the value
+    flush();
+    expect(screen.getByTestId("amount-value").getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "Backspace" });
+    flush();
+    expect(paise()).toBe(0);
+  });
+
+  it("PinPad takes focus and accepts digits typed anywhere, with no click first", () => {
+    const onComplete = vi.fn();
+    render(() => <PinPad length={4} onComplete={onComplete} />);
+    flush();
+    expect(document.activeElement).toBe(screen.getByTestId("pin"));
+    for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(document.body, { key });
+    flush();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("1234");
+  });
+
+  it("a pad in a dialog opened over another dialog takes the typed digits (H5)", () => {
+    const onComplete = vi.fn();
+    const [approval, setApproval] = createSignal(false);
+    render(() => (
+      <>
+        <Dialog open title="Discount" onClose={() => {}}>
+          <p>sheet</p>
+        </Dialog>
+        <Dialog open={approval()} title="Approve" onClose={() => {}}>
+          <PinPad length={4} onComplete={onComplete} />
+        </Dialog>
+      </>
+    ));
+    setApproval(true);
+    flush();
+    for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(document.body, { key });
+    flush();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("1234");
+  });
+
+  it("AmountField: a digit after a clamp keeps the maximum, it does not replace it (RC-10)", () => {
+    const [paise, setPaise] = createSignal(16900);
+    render(() => <AmountField label="UPI" valuePaise={paise()} onChange={setPaise} maxPaise={16900} maxMessage="Too much" captureKeys />);
+    for (const key of ["2", "0", "0", "5"]) {
+      fireEvent.keyDown(document.body, { key });
       flush();
     }
-    expect(paise()).toBe(2500);
-    fireEvent.click(screen.getByTestId("amount-numpad-extra"));
+    expect(paise()).toBe(16900);
+    expect(screen.getByTestId("amount-max").textContent).toBe("Too much");
+    fireEvent.keyDown(document.body, { key: "Backspace" });
     flush();
-    expect(paise()).toBe(250000);
-    fireEvent.click(screen.getByTestId("amount-numpad-delete"));
+    expect(paise()).toBe(1600);
+  });
+
+  it("a dialog keeps focus when a step removes the focused button (UX-20)", async () => {
+    const [step, setStep] = createSignal(1);
+    render(() => (
+      <Dialog open title="Actions" onClose={() => {}}>
+        <Show when={step() === 1} fallback={<input type="checkbox" data-testid="pick" />}>
+          <button type="button" data-testid="next" onClick={() => setStep(2)}>
+            Next
+          </button>
+        </Show>
+      </Dialog>
+    ));
     flush();
-    expect(paise()).toBe(25000);
-    expect(screen.getByTestId("amount-value").textContent).toBe("₹250.00");
+    screen.getByTestId("next").focus();
+    fireEvent.click(screen.getByTestId("next"));
+    flush();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(screen.getByTestId("pick"));
+  });
+
+  it("AmountField: a held-down Enter submits nothing more (M1)", () => {
+    const onSubmit = vi.fn();
+    render(() => <AmountField label="Cash" valuePaise={8400} onChange={() => undefined} onSubmit={onSubmit} captureKeys />);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    fireEvent.keyDown(document.body, { key: "Enter", repeat: true });
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 });
 
@@ -333,6 +423,20 @@ describe("KDS", () => {
     expect(screen.getByTestId("kds-age").textContent).toContain("12 min");
     fireEvent.click(screen.getByTestId("kds-bump-7"));
     expect(onBump).toHaveBeenCalledOnce();
+  });
+});
+
+describe("KdsItemRow content", () => {
+  it("shows the variant in the name line, one line per modifier, then the note and status", () => {
+    render(() => (
+      <ul>
+        <KdsItemRow id="p" qty={2} name="Parotta" variant="Half" modifiers={["Mild", "Extra gravy"]} note="no onion" status="new" />
+      </ul>
+    ));
+    const row = screen.getByTestId("kds-item-p");
+    expect(row.querySelector(".hy-kds-item__name")?.textContent).toBe("Parotta (Half)");
+    expect(Array.from(row.querySelectorAll(".hy-kds-item__mods"), (e) => e.textContent)).toEqual(["+ Mild", "+ Extra gravy", "Note: no onion"]);
+    expect(row.textContent).toContain("New");
   });
 });
 
@@ -516,5 +620,60 @@ describe("admin display", () => {
     unmount();
     render(() => <RuleGrid {...props} readOnly />);
     expect(screen.queryByTestId("rule-food-in")).toBeNull();
+  });
+});
+
+describe("dialog initial focus (UX-20)", () => {
+  const open = (children: () => import("@solidjs/web").JSX.Element) =>
+    render(() => (
+      <Dialog open title="T" onClose={() => undefined}>
+        {children()}
+      </Dialog>
+    ));
+  const focused = () => (document.activeElement as HTMLElement).dataset.testid;
+
+  it("goes to the first field, not the close button or an earlier button", () => {
+    open(() => (
+      <>
+        <Button data-testid="other">a</Button>
+        <input data-testid="field" />
+      </>
+    ));
+    flush();
+    expect(focused()).toBe("field");
+  });
+
+  it("goes to the primary action when there is no field", () => {
+    open(() => (
+      <>
+        <Button data-testid="second">a</Button>
+        <Button variant="primary" data-testid="go">b</Button>
+      </>
+    ));
+    flush();
+    expect(focused()).toBe("go");
+  });
+
+  it("goes to the safe button when the action is destructive", () => {
+    open(() => (
+      <>
+        <Button variant="danger" data-testid="delete">a</Button>
+        <Button data-testid="keep">b</Button>
+      </>
+    ));
+    flush();
+    expect(focused()).toBe("keep");
+  });
+});
+
+describe("blind count entry (UX-25)", () => {
+  it("moves to the next box on Enter and then to Submit, without submitting", () => {
+    const onSubmit = vi.fn();
+    render(() => <BlindCountForm denominations={[{ id: "a", label: "500", valuePaise: 50000 }, { id: "b", label: "200", valuePaise: 20000 }]} counts={{}} onChange={() => undefined} onSubmit={onSubmit} />);
+    fireEvent.keyDown(screen.getByTestId("blind-count-a"), { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByTestId("blind-count-b"));
+    fireEvent.keyDown(screen.getByTestId("blind-count-b"), { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByTestId("blind-count-submit"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

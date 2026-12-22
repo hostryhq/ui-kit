@@ -19,9 +19,20 @@ export function BlindCountForm(props: {
   counts: Readonly<Record<string, number>>;
   onChange: (counts: Record<string, number>) => void;
   onSubmit: () => void;
+  /** Shows "Cancel" beside "Submit count". */
+  onCancel?: () => void;
   disabled?: boolean;
 }): JSX.Element {
   const { t } = useI18n();
+  // Enter moves to the next box; in the last one it moves to Submit (UX-25).
+  const nextBox = (e: KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const form = (e.currentTarget as HTMLElement).closest("form") as HTMLFormElement;
+    const boxes = Array.from(form.querySelectorAll<HTMLElement>("input"));
+    const next = boxes[boxes.indexOf(e.currentTarget as HTMLElement) + 1];
+    (next ?? form.querySelector<HTMLElement>('button[type="submit"]'))?.focus();
+  };
   const total = () => props.denominations.reduce((sum, d) => sum + (props.counts[d.id] ?? 0) * d.valuePaise, 0);
   return (
     <form
@@ -33,6 +44,7 @@ export function BlindCountForm(props: {
       }}
     >
       <p class="hy-blind-count__note">{t("ui.blind_count.note")}</p>
+      <div class="hy-blind-count__grid" data-testid="blind-count-grid">
       <For each={props.denominations}>
         {(d) => (
           <div class="hy-blind-count__row">
@@ -43,6 +55,7 @@ export function BlindCountForm(props: {
               value={props.counts[d.id] === undefined ? "" : String(props.counts[d.id])}
               disabled={props.disabled}
               data-testid={`blind-count-${d.id}`}
+              onKeyDown={nextBox}
               onInput={(e) => {
                 const raw = e.currentTarget.value.trim();
                 const next = { ...props.counts };
@@ -56,15 +69,23 @@ export function BlindCountForm(props: {
           </div>
         )}
       </For>
+      </div>
       <div class="hy-blind-count__total">
         <span>{t("ui.blind_count.counted")}</span>
         <output class="hy-num" data-testid="blind-count-total">
           {formatMoney(total())}
         </output>
       </div>
-      <Button type="submit" variant="primary" disabled={props.disabled} data-testid="blind-count-submit">
-        {t("ui.blind_count.submit")}
-      </Button>
+      <div class="hy-blind-count__actions">
+        <Show when={props.onCancel}>
+          <Button data-testid="blind-count-cancel" onClick={() => props.onCancel?.()}>
+            {t("ui.blind_count.cancel")}
+          </Button>
+        </Show>
+        <Button type="submit" variant="primary" disabled={props.disabled} data-testid="blind-count-submit">
+          {t("ui.blind_count.submit")}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -87,6 +108,8 @@ export type ChecklistItem = {
   /** Link-like action for a failing row. */
   onFix?: () => void;
   fixLabel?: string;
+  /** Several actions of equal weight, shown under the text (UX-22). Each caller supplies its own buttons. */
+  actions?: JSX.Element;
 };
 
 /** Checks (day close, setup, rule-set validation). Icon + status text + reason per row. */
@@ -103,6 +126,9 @@ export function ChecklistPanel(props: { label: string; items: ChecklistItem[] })
               <span class="hy-visually-hidden">{t(`ui.checklist.${i.status}`)}</span>
               <Show when={i.detail}>
                 <span class="hy-checklist__detail">{i.detail}</span>
+              </Show>
+              <Show when={i.actions}>
+                <span class="hy-checklist__actions">{i.actions}</span>
               </Show>
             </span>
             <Show when={i.onFix}>
@@ -134,14 +160,35 @@ export function StatTile(props: { label: string; value: string; hint?: string; "
 export function ExceptionRow(props: {
   id: string;
   message: string;
+  /** Second line: bill or table, amount, who, when, why (UX-24). Already formatted. */
+  detail?: string;
   kind?: "warning" | "danger";
+  /** Opens the record behind the row. */
+  onOpen?: () => void;
   actions?: JSX.Element;
 }): JSX.Element {
   const kind = () => props.kind ?? "warning";
   return (
     <li class={`hy-exception hy-exception--${kind()}`} data-testid={`exception-${props.id}`}>
       <Icon name={kind() === "danger" ? "x-circle" : "alert-triangle"} />
-      <span class="hy-exception__message">{props.message}</span>
+      <Show
+        when={props.onOpen}
+        fallback={
+          <span class="hy-exception__message">
+            {props.message}
+            <Show when={props.detail}>
+              <span class="hy-row__sub">{props.detail}</span>
+            </Show>
+          </span>
+        }
+      >
+        <button type="button" class="hy-exception__message hy-exception__open" data-testid={`exception-${props.id}-open`} onClick={() => props.onOpen?.()}>
+          {props.message}
+          <Show when={props.detail}>
+            <span class="hy-row__sub">{props.detail}</span>
+          </Show>
+        </button>
+      </Show>
       <Show when={props.actions}>
         <span class="hy-exception__actions">{props.actions}</span>
       </Show>

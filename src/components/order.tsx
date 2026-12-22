@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useI18n } from "../i18n";
 import { formatMoney } from "../format";
@@ -44,7 +44,8 @@ export function ItemTile(props: {
       data-testid={props["data-testid"] ?? `item-${props.code ?? props.name}`}
       onClick={() => props.onAdd()}
     >
-      <span class="hy-item-tile__name">
+      <span class="hy-item-tile__top">
+        <span class="hy-item-tile__code hy-num">{props.code}</span>
         <Show when={props.veg}>
           {(v) => (
             <span class={`hy-veg hy-veg--${v()}`} role="img" aria-label={t(`ui.veg.${v()}`)}>
@@ -52,14 +53,9 @@ export function ItemTile(props: {
             </span>
           )}
         </Show>
-        {props.name}
       </span>
-      <span class="hy-item-tile__meta hy-num">
-        <Show when={props.code}>
-          <span class="hy-item-tile__code">{props.code}</span>
-        </Show>
-        {formatMoney(props.pricePaise)}
-      </span>
+      <span class="hy-item-tile__name">{props.name}</span>
+      <span class="hy-item-tile__meta hy-num">{formatMoney(props.pricePaise)}</span>
       <Show when={props.unavailable}>
         <span class="hy-item-tile__meta">{t("ui.item.unavailable")}</span>
       </Show>
@@ -166,16 +162,39 @@ export type OrderLineData = {
   note?: string;
 };
 
-/** One order line. Draft lines have a quantity stepper and a remove button; sent lines are read-only. */
+/** A row of the totals block above the total (subtotal, discount, charges, tax, round-off). Figures come from the app. */
+export type OrderTotalRow = {
+  id: string;
+  /** Already-translated label. */
+  label: string;
+  amountPaise: number;
+  /** Shows a remove button on the row (discount, service charge). */
+  onRemove?: () => void;
+  /** Already-translated accessible name of the remove button. */
+  removeLabel?: string;
+};
+
+/** One order line. A draft has a quantity stepper and a remove button; a sent line has a menu; both sit on the line (UX-15). */
 export function OrderLine(props: {
   line: OrderLineData;
+  /** Keyboard-selected line (counter): focus ring bar and a surface step. */
+  selected?: boolean;
   onQtyChange?: (qty: number) => void;
   onRemove?: () => void;
+  /** Sent lines only: "Cancel item" in the line's menu. */
+  onCancel?: () => void;
 }): JSX.Element {
   const { t } = useI18n();
   const l = () => props.line;
+  const [menu, setMenu] = createSignal(false);
   return (
-    <li class={`hy-order-line hy-order-line--${l().state}`} data-state={l().state} data-testid={`order-line-${l().id}`}>
+    <li
+      class={`hy-order-line hy-order-line--${l().state}${props.selected ? " hy-order-line--selected" : ""}`}
+      data-state={l().state}
+      data-selected={props.selected ? "true" : undefined}
+      aria-current={props.selected ? "true" : undefined}
+      data-testid={`order-line-${l().id}`}
+    >
       <div class="hy-order-line__main">
         <span class="hy-order-line__name">
           <Show when={l().state === "cancelled"}>
@@ -190,6 +209,21 @@ export function OrderLine(props: {
           <span class="hy-order-line__mods">{l().note}</span>
         </Show>
         <Show when={l().state === "sent" && l().sent}>{(s) => <SentIndicator level={s()} />}</Show>
+        <Show when={menu() && l().state === "sent" && props.onCancel}>
+          <button
+            type="button"
+            // The last line of a scrolling list would otherwise open its menu out of view (RC-9).
+            ref={(el: HTMLButtonElement) => queueMicrotask(() => el.scrollIntoView?.({ block: "nearest" }))}
+            class="hy-order-line__action hy-order-line__action--cancel"
+            data-testid={`cancel-line-${l().id}`}
+            onClick={() => {
+              setMenu(false);
+              props.onCancel?.();
+            }}
+          >
+            {t("ui.order.cancel_item")}
+          </button>
+        </Show>
       </div>
       <Show
         when={l().state === "draft" && props.onQtyChange}
@@ -208,6 +242,29 @@ export function OrderLine(props: {
         />
       </Show>
       <span class="hy-num hy-order-line__total">{formatMoney(l().totalPaise)}</span>
+      <Show when={l().state === "draft" && props.onRemove}>
+        <button
+          type="button"
+          class="hy-order-line__action"
+          aria-label={t("ui.order.remove_line", { name: l().name })}
+          data-testid={`order-line-${l().id}-remove`}
+          onClick={() => props.onRemove?.()}
+        >
+          ×
+        </button>
+      </Show>
+      <Show when={l().state === "sent" && props.onCancel}>
+        <button
+          type="button"
+          class="hy-order-line__action"
+          aria-label={t("ui.order.line_menu", { name: l().name })}
+          aria-expanded={menu() ? "true" : "false"}
+          data-testid={`order-line-${l().id}-menu`}
+          onClick={() => setMenu(!menu())}
+        >
+          <Icon name="more" />
+        </button>
+      </Show>
     </li>
   );
 }
@@ -217,28 +274,72 @@ export function OrderPanel(props: {
   label: string;
   lines: OrderLineData[];
   totalPaise: number;
+  /** Already-translated heading ("Bill 2"), so the target of the next tap is visible. */
+  title?: string;
+  /** Totals block above the total; it stays pinned while the lines scroll. */
+  totals?: OrderTotalRow[];
+  selectedId?: string | undefined;
+  /** Extra content that scrolls with the lines. */
+  extra?: JSX.Element;
   /** Shown when there are no lines. */
   empty?: JSX.Element;
   onQtyChange?: (id: string, qty: number) => void;
   onRemove?: (id: string) => void;
+  /** Opens "Cancel item" for a sent line. */
+  onCancel?: (id: string) => void;
   /** Slot for the primary actions (Send, Pay). */
   actions?: JSX.Element;
 }): JSX.Element {
   const { t } = useI18n();
   return (
     <section class="hy-order-panel" aria-label={props.label} data-testid="order-panel">
-      <Show when={props.lines.length > 0} fallback={props.empty}>
-        <ul class="hy-order-lines">
-          <For each={props.lines}>
-            {(line) => (
-              <OrderLine
-                line={line}
-                onQtyChange={props.onQtyChange ? (q) => props.onQtyChange?.(line.id, q) : undefined}
-                onRemove={props.onRemove ? () => props.onRemove?.(line.id) : undefined}
-              />
+      <Show when={props.title}>
+        <h2 class="hy-order-panel__title" data-testid="order-panel-title">
+          {props.title}
+        </h2>
+      </Show>
+      <div class="hy-order-panel__scroll">
+        <Show when={props.lines.length > 0} fallback={props.empty}>
+          <ul class="hy-order-lines">
+            <For each={props.lines}>
+              {(line) => (
+                <OrderLine
+                  line={line}
+                  selected={props.selectedId === line.id}
+                  onQtyChange={props.onQtyChange ? (q) => props.onQtyChange?.(line.id, q) : undefined}
+                  onRemove={props.onRemove ? () => props.onRemove?.(line.id) : undefined}
+                  onCancel={props.onCancel ? () => props.onCancel?.(line.id) : undefined}
+                />
+              )}
+            </For>
+          </ul>
+        </Show>
+        {props.extra}
+      </div>
+      <Show when={props.totals?.length}>
+        <dl class="hy-breakdown" data-testid="order-totals">
+          <For each={props.totals}>
+            {(r) => (
+              <div class="hy-breakdown__row" data-testid={`order-total-${r.id}`}>
+                <dt>{r.label}</dt>
+                <dd class="hy-num">
+                  {formatMoney(r.amountPaise)}
+                  <Show when={r.onRemove}>
+                    <button
+                      type="button"
+                      class="hy-order-panel__remove"
+                      aria-label={r.removeLabel}
+                      data-testid={`order-total-${r.id}-remove`}
+                      onClick={() => r.onRemove?.()}
+                    >
+                      ×
+                    </button>
+                  </Show>
+                </dd>
+              </div>
             )}
           </For>
-        </ul>
+        </dl>
       </Show>
       <div class="hy-order-panel__total">
         <span>{t("ui.order.total")}</span>
@@ -263,14 +364,19 @@ export function ReasonChips(props: {
   const options = (): SegmentOption[] =>
     props.reasons.map((r) => ({ id: r.id, label: r.label, "data-testid": `reason-${r.id}` }));
   return (
-    <SegmentedControl
-      label={props.label}
-      options={options()}
-      selected={props.selected}
-      onSelect={props.onSelect}
-      wrap
-      data-testid="reason-chips"
-    />
+    <div class="hy-reasons">
+      <span class="hy-reasons__label" aria-hidden="true">
+        {props.label}
+      </span>
+      <SegmentedControl
+        label={props.label}
+        options={options()}
+        selected={props.selected}
+        onSelect={props.onSelect}
+        wrap
+        data-testid="reason-chips"
+      />
+    </div>
   );
 }
 

@@ -2,13 +2,15 @@ import { createUniqueId, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useI18n } from "../i18n";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 export type SegmentOption = {
   id: string;
   /** Already-translated label. */
   label: string;
   disabled?: boolean;
+  /** Extra state icon after the label (a pre-bill shown on a bill tab). */
+  icon?: IconName;
   "data-testid"?: string;
 };
 
@@ -72,7 +74,11 @@ export function SegmentedControl(props: {
             data-testid={o["data-testid"] ?? `${props["data-testid"] ?? "segment"}-${o.id}`}
             onClick={() => props.onSelect(o.id)}
           >
+            <Show when={props.selected === o.id}>
+              <Icon name="check" />
+            </Show>
             {o.label}
+            <Show when={o.icon}>{(icon) => <Icon name={icon()} />}</Show>
           </button>
         )}
       </For>
@@ -115,6 +121,34 @@ export function Stepper(props: {
         <Icon name="plus" />
       </Button>
     </div>
+  );
+}
+
+/** On/off switch with its meaning written beside it, never a bare box (UX-23). */
+export function Toggle(props: {
+  /** Already-translated word for the "on" state ("Sold out"). */
+  label: string;
+  /** Extra accessible context ("Masala Dosa"). */
+  subject?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  "data-testid"?: string;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      role="switch"
+      class="hy-toggle"
+      aria-checked={props.checked ? "true" : "false"}
+      aria-label={props.subject ? `${props.label}: ${props.subject}` : undefined}
+      disabled={props.disabled}
+      data-testid={props["data-testid"]}
+      onClick={() => props.onChange(!props.checked)}
+    >
+      <span class="hy-toggle__track" aria-hidden="true" />
+      {props.label}
+    </button>
   );
 }
 
