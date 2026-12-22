@@ -29,6 +29,13 @@ function themeVars(tokens, theme) {
     lines.push(`--hy-sync-${state}-fg: ${entry.fg[theme]};`);
     lines.push(`--hy-sync-${state}-bg: var(--hy-color-${kebab(entry.bg)});`);
   }
+  for (const part of ["bg", "fg", "border"]) {
+    lines.push(`--hy-selection-${part}: var(--hy-color-${kebab(tokens.color.selection[part])});`);
+  }
+  for (const part of ["bg", "fg"]) {
+    const ref = tokens.color.button.primary[part];
+    lines.push(`--hy-button-primary-${part}: var(--hy-color-${ref === "brand.primary" ? "primary" : kebab(ref)});`);
+  }
   for (const [state, e] of Object.entries(tokens.color.table.state)) {
     lines.push(`--hy-table-${state}-fg: var(--hy-color-${kebab(e.fg)});`);
     lines.push(`--hy-table-${state}-bg: var(--hy-color-${kebab(e.bg)});`);

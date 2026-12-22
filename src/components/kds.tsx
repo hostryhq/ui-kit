@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useI18n } from "../i18n";
 import { SegmentedControl } from "./controls";
@@ -60,13 +60,21 @@ export function BumpButton(props: {
   );
 }
 
-/** One kitchen item: quantity, name, modifiers, optional done toggle. */
+export type KdsItemStatus = "new" | "preparing" | "ready" | "served";
+
+/**
+ * One kitchen item: quantity, name with variant, one line per modifier, note, status, optional done toggle. All at KDS body
+ * size, never truncated, collapsed or merged (UX-1).
+ */
 export function KdsItemRow(props: {
   id: string;
   qty: number;
   name: string;
+  /** Shown in the name line: "Parotta (Half)". */
+  variant?: string;
   modifiers?: string[];
   note?: string;
+  status?: KdsItemStatus;
   done?: boolean;
   onToggleDone?: () => void;
 }): JSX.Element {
@@ -75,13 +83,12 @@ export function KdsItemRow(props: {
     <>
       <span class="hy-kds-item__qty hy-num">{props.qty}×</span>
       <span class="hy-kds-item__text">
-        <span class="hy-kds-item__name">{props.name}</span>
-        <Show when={props.modifiers?.length}>
-          <span class="hy-kds-item__mods">{props.modifiers?.join(", ")}</span>
-        </Show>
+        <span class="hy-kds-item__name">{props.variant ? `${props.name} (${props.variant})` : props.name}</span>
+        <For each={props.modifiers ?? []}>{(m) => <span class="hy-kds-item__mods">{t("ui.kds.modifier", { name: m })}</span>}</For>
         <Show when={props.note}>
-          <span class="hy-kds-item__mods">{props.note}</span>
+          <span class="hy-kds-item__mods">{t("ui.kds.note", { note: props.note ?? "" })}</span>
         </Show>
+        <Show when={props.status}>{(s) => <span class="hy-kds-item__status">{t(`ui.kds.status.${s()}`)}</span>}</Show>
       </span>
       <Show when={props.done}>
         <span class="hy-kds-item__done">

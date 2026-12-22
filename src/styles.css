@@ -69,9 +69,31 @@ body {
   cursor: pointer;
 }
 .hy-btn--primary {
-  background: var(--hy-color-primary);
-  border-color: var(--hy-color-primary);
-  color: var(--hy-color-on-primary);
+  background: var(--hy-button-primary-bg);
+  border-color: var(--hy-button-primary-bg);
+  color: var(--hy-button-primary-fg);
+  font-weight: 700;
+}
+.hy-btn--large {
+  min-height: var(--hy-size-touch-primary-action);
+  font-weight: 700;
+}
+.hy-btn:disabled {
+  background: var(--hy-color-surface);
+  border-color: var(--hy-color-border-subtle);
+  color: var(--hy-color-text-muted);
+  cursor: not-allowed;
+}
+.hy-key-hint {
+  margin-inline-start: var(--hy-space-2);
+  font: inherit;
+  font-size: var(--hy-font-size-sm);
+  opacity: 0.85;
+}
+@media (pointer: coarse) {
+  .hy-key-hint {
+    display: none;
+  }
 }
 .hy-btn--danger {
   background: var(--hy-color-danger);
@@ -312,6 +334,7 @@ body {
 }
 .hy-shell__main {
   flex: 1;
+  min-width: 0;
   padding: var(--hy-space-6);
 }
 .hy-shell__main:focus {
@@ -413,7 +436,7 @@ body {
   cursor: pointer;
 }
 .hy-tabs__tab[aria-selected="true"] {
-  border-bottom-color: var(--hy-color-primary);
+  border-bottom-color: var(--hy-selection-border);
   font-weight: var(--hy-font-weight-lg);
 }
 .hy-tabs__panel {

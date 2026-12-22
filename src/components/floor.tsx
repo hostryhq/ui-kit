@@ -59,13 +59,14 @@ export function TableTile(props: {
 /** Grid of `TableTile`s. Arrow keys move focus between tiles (Left/Right by one, Up/Down by a row). */
 export function FloorGrid(props: {
   label: string;
-  /** Tiles per row on the current screen; the layout and the Up/Down jump both use it. */
+  /** Fixed tiles per row. Default: 2 below 600 px, else as many 140 px tiles as fit (UX-5). */
   columns?: number;
   children?: JSX.Element;
   "data-testid"?: string;
 }): JSX.Element {
   let el!: HTMLDivElement;
-  const cols = () => props.columns ?? 4;
+  // The Up/Down jump follows the columns actually laid out; 2 where there is no layout to ask.
+  const cols = () => props.columns ?? (getComputedStyle(el).gridTemplateColumns.split(" ").filter((c) => c.endsWith("px")).length || 2);
   const onKeyDown = (e: KeyboardEvent) => {
     const tiles = Array.from(el.querySelectorAll<HTMLElement>(".hy-table-tile"));
     const i = tiles.indexOf(document.activeElement as HTMLElement);
@@ -82,7 +83,7 @@ export function FloorGrid(props: {
       role="group"
       aria-label={props.label}
       class="hy-floor-grid"
-      style={{ "grid-template-columns": `repeat(${cols()}, minmax(0, 1fr))` }}
+      style={props.columns ? { "grid-template-columns": `repeat(${props.columns}, minmax(0, 1fr))` } : undefined}
       data-testid={props["data-testid"] ?? "floor-grid"}
       onKeyDown={onKeyDown}
     >
@@ -91,7 +92,13 @@ export function FloorGrid(props: {
   );
 }
 
-export type BillTab = { id: string; label: string; totalPaise: number };
+export type BillTab = {
+  id: string;
+  label: string;
+  totalPaise: number;
+  /** Already-translated state of the bill ("Pre-bill 1"); shown with a receipt icon. */
+  note?: string;
+};
 
 /** Bills of one seating with their totals. */
 export function BillTabs(props: {
@@ -102,14 +109,18 @@ export function BillTabs(props: {
   "data-testid"?: string;
 }): JSX.Element {
   const options = (): SegmentOption[] =>
-    props.bills.map((b) => ({ id: b.id, label: `${b.label} ${formatMoney(b.totalPaise)}`, "data-testid": `bill-tab-${b.id}` }));
+    props.bills.map((b) => ({
+      id: b.id,
+      label: `${b.label} ${formatMoney(b.totalPaise)}${b.note ? ` - ${b.note}` : ""}`,
+      ...(b.note ? { icon: "receipt" as const } : {}),
+      "data-testid": `bill-tab-${b.id}`,
+    }));
   return (
     <SegmentedControl
       label={props.label}
       options={options()}
       selected={props.selected}
       onSelect={props.onSelect}
-      wrap
       data-testid={props["data-testid"] ?? "bill-tabs"}
     />
   );

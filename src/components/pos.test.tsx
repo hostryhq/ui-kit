@@ -172,21 +172,48 @@ describe("PIN entry", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it("AmountField builds whole rupees as integer paise, with 00 and delete", () => {
-    const [paise, setPaise] = createSignal(0);
+  it("AmountField: the first key replaces the prefilled amount, then keys append; '.' starts paise", () => {
+    const [paise, setPaise] = createSignal(8400);
     render(() => <AmountField label="Cash" valuePaise={paise()} onChange={setPaise} />);
-    for (const d of ["2", "5"]) {
-      fireEvent.click(screen.getByTestId(`amount-numpad-${d}`));
+    const tap = (k: string) => {
+      fireEvent.click(screen.getByTestId(`amount-numpad-${k}`));
       flush();
-    }
-    expect(paise()).toBe(2500);
-    fireEvent.click(screen.getByTestId("amount-numpad-extra"));
+    };
+    tap("5");
+    expect(paise()).toBe(500); // not 8400 followed by 5
+    tap("0");
+    tap("0");
+    expect(paise()).toBe(50000);
+    tap("extra");
+    tap("5");
+    expect(paise()).toBe(50050);
+    expect(screen.getByTestId("amount-value").textContent).toBe("₹500.50");
+    tap("delete");
+    expect(paise()).toBe(50000);
+  });
+
+  it("AmountField selects the whole value again when it is set from outside; Backspace then clears it", () => {
+    const [paise, setPaise] = createSignal(8400);
+    render(() => <AmountField label="Cash" valuePaise={paise()} onChange={setPaise} captureKeys />);
+    fireEvent.keyDown(document.body, { key: "9" });
     flush();
-    expect(paise()).toBe(250000);
-    fireEvent.click(screen.getByTestId("amount-numpad-delete"));
+    expect(paise()).toBe(900);
+    setPaise(50000); // a quick-amount chip sets the value
     flush();
-    expect(paise()).toBe(25000);
-    expect(screen.getByTestId("amount-value").textContent).toBe("₹250.00");
+    expect(screen.getByTestId("amount-value").getAttribute("data-selected")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "Backspace" });
+    flush();
+    expect(paise()).toBe(0);
+  });
+
+  it("PinPad takes focus and accepts digits typed anywhere, with no click first", () => {
+    const onComplete = vi.fn();
+    render(() => <PinPad length={4} onComplete={onComplete} />);
+    flush();
+    expect(document.activeElement).toBe(screen.getByTestId("pin"));
+    for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(document.body, { key });
+    flush();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("1234");
   });
 });
 
@@ -333,6 +360,20 @@ describe("KDS", () => {
     expect(screen.getByTestId("kds-age").textContent).toContain("12 min");
     fireEvent.click(screen.getByTestId("kds-bump-7"));
     expect(onBump).toHaveBeenCalledOnce();
+  });
+});
+
+describe("KdsItemRow content", () => {
+  it("shows the variant in the name line, one line per modifier, then the note and status", () => {
+    render(() => (
+      <ul>
+        <KdsItemRow id="p" qty={2} name="Parotta" variant="Half" modifiers={["Mild", "Extra gravy"]} note="no onion" status="new" />
+      </ul>
+    ));
+    const row = screen.getByTestId("kds-item-p");
+    expect(row.querySelector(".hy-kds-item__name")?.textContent).toBe("Parotta (Half)");
+    expect(Array.from(row.querySelectorAll(".hy-kds-item__mods"), (e) => e.textContent)).toEqual(["+ Mild", "+ Extra gravy", "Note: no onion"]);
+    expect(row.textContent).toContain("New");
   });
 });
 

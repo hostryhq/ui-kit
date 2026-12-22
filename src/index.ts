@@ -72,6 +72,7 @@ export {
   SentIndicator,
   OrderLine,
   OrderPanel,
+  type OrderTotalRow,
   ReasonChips,
   LineSelectList,
   type VegMark,

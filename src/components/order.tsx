@@ -166,16 +166,36 @@ export type OrderLineData = {
   note?: string;
 };
 
+/** A row of the totals block above the total (subtotal, discount, charges, tax, round-off). Figures come from the app. */
+export type OrderTotalRow = {
+  id: string;
+  /** Already-translated label. */
+  label: string;
+  amountPaise: number;
+  /** Shows a remove button on the row (discount, service charge). */
+  onRemove?: () => void;
+  /** Already-translated accessible name of the remove button. */
+  removeLabel?: string;
+};
+
 /** One order line. Draft lines have a quantity stepper and a remove button; sent lines are read-only. */
 export function OrderLine(props: {
   line: OrderLineData;
+  /** Keyboard-selected line (counter): focus ring bar and a surface step. */
+  selected?: boolean;
   onQtyChange?: (qty: number) => void;
   onRemove?: () => void;
 }): JSX.Element {
   const { t } = useI18n();
   const l = () => props.line;
   return (
-    <li class={`hy-order-line hy-order-line--${l().state}`} data-state={l().state} data-testid={`order-line-${l().id}`}>
+    <li
+      class={`hy-order-line hy-order-line--${l().state}${props.selected ? " hy-order-line--selected" : ""}`}
+      data-state={l().state}
+      data-selected={props.selected ? "true" : undefined}
+      aria-current={props.selected ? "true" : undefined}
+      data-testid={`order-line-${l().id}`}
+    >
       <div class="hy-order-line__main">
         <span class="hy-order-line__name">
           <Show when={l().state === "cancelled"}>
@@ -217,6 +237,13 @@ export function OrderPanel(props: {
   label: string;
   lines: OrderLineData[];
   totalPaise: number;
+  /** Already-translated heading ("Bill 2"), so the target of the next tap is visible. */
+  title?: string;
+  /** Totals block above the total; it stays pinned while the lines scroll. */
+  totals?: OrderTotalRow[];
+  selectedId?: string | undefined;
+  /** Extra content that scrolls with the lines. */
+  extra?: JSX.Element;
   /** Shown when there are no lines. */
   empty?: JSX.Element;
   onQtyChange?: (id: string, qty: number) => void;
@@ -227,18 +254,52 @@ export function OrderPanel(props: {
   const { t } = useI18n();
   return (
     <section class="hy-order-panel" aria-label={props.label} data-testid="order-panel">
-      <Show when={props.lines.length > 0} fallback={props.empty}>
-        <ul class="hy-order-lines">
-          <For each={props.lines}>
-            {(line) => (
-              <OrderLine
-                line={line}
-                onQtyChange={props.onQtyChange ? (q) => props.onQtyChange?.(line.id, q) : undefined}
-                onRemove={props.onRemove ? () => props.onRemove?.(line.id) : undefined}
-              />
+      <Show when={props.title}>
+        <h2 class="hy-order-panel__title" data-testid="order-panel-title">
+          {props.title}
+        </h2>
+      </Show>
+      <div class="hy-order-panel__scroll">
+        <Show when={props.lines.length > 0} fallback={props.empty}>
+          <ul class="hy-order-lines">
+            <For each={props.lines}>
+              {(line) => (
+                <OrderLine
+                  line={line}
+                  selected={props.selectedId === line.id}
+                  onQtyChange={props.onQtyChange ? (q) => props.onQtyChange?.(line.id, q) : undefined}
+                  onRemove={props.onRemove ? () => props.onRemove?.(line.id) : undefined}
+                />
+              )}
+            </For>
+          </ul>
+        </Show>
+        {props.extra}
+      </div>
+      <Show when={props.totals?.length}>
+        <dl class="hy-breakdown" data-testid="order-totals">
+          <For each={props.totals}>
+            {(r) => (
+              <div class="hy-breakdown__row" data-testid={`order-total-${r.id}`}>
+                <dt>{r.label}</dt>
+                <dd class="hy-num">
+                  {formatMoney(r.amountPaise)}
+                  <Show when={r.onRemove}>
+                    <button
+                      type="button"
+                      class="hy-order-panel__remove"
+                      aria-label={r.removeLabel}
+                      data-testid={`order-total-${r.id}-remove`}
+                      onClick={() => r.onRemove?.()}
+                    >
+                      ×
+                    </button>
+                  </Show>
+                </dd>
+              </div>
             )}
           </For>
-        </ul>
+        </dl>
       </Show>
       <div class="hy-order-panel__total">
         <span>{t("ui.order.total")}</span>
