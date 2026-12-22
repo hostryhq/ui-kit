@@ -217,6 +217,34 @@ describe("PIN entry", () => {
     flush();
     expect(onComplete).toHaveBeenCalledExactlyOnceWith("1234");
   });
+
+  it("a pad in a dialog opened over another dialog takes the typed digits (H5)", () => {
+    const onComplete = vi.fn();
+    const [approval, setApproval] = createSignal(false);
+    render(() => (
+      <>
+        <Dialog open title="Discount" onClose={() => {}}>
+          <p>sheet</p>
+        </Dialog>
+        <Dialog open={approval()} title="Approve" onClose={() => {}}>
+          <PinPad length={4} onComplete={onComplete} />
+        </Dialog>
+      </>
+    ));
+    setApproval(true);
+    flush();
+    for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(document.body, { key });
+    flush();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("1234");
+  });
+
+  it("AmountField: a held-down Enter submits nothing more (M1)", () => {
+    const onSubmit = vi.fn();
+    render(() => <AmountField label="Cash" valuePaise={8400} onChange={() => undefined} onSubmit={onSubmit} captureKeys />);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    fireEvent.keyDown(document.body, { key: "Enter", repeat: true });
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
 });
 
 describe("ApprovalDialog", () => {

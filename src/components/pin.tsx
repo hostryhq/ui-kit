@@ -22,8 +22,11 @@ function screenKeys(root: () => HTMLElement, handle: (e: KeyboardEvent) => boole
       const el = root();
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("input, textarea, select")) return;
-      const dialog = document.querySelector('[role="dialog"]');
+      // Dialogs are portalled to the body as they open, so the last one is on top.
+      const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1);
       if (dialog && !dialog.contains(el)) return;
+      // A held-down Enter submits once.
+      if (e.key === "Enter" && e.repeat) return void e.preventDefault();
       if (e.key === "Enter" && target && !el.contains(target) && target.closest("button, a, summary")) return;
       if (handle(e)) e.preventDefault();
     };
@@ -53,8 +56,9 @@ export function Numpad(props: {
     if (props.keyboard === false || props.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^[0-9]$/.test(e.key)) props.onDigit(e.key);
     else if (e.key === "Backspace") props.onDelete();
-    else if (e.key === "Enter" && props.onSubmit) props.onSubmit();
-    else return;
+    else if (e.key === "Enter" && props.onSubmit) {
+      if (!e.repeat) props.onSubmit();
+    } else return;
     e.preventDefault();
   };
   const key = (label: string, testid: string, press: () => void, aria?: string) => (
